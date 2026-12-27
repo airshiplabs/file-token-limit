@@ -1,0 +1,41 @@
+{
+  "name": "@airshiplabs/file-token-limit",
+  "version": "0.1.0",
+  "description": "Check Git blobs against a per-file byte budget based on a token estimate.",
+  "license": "MIT",
+  "repository": "github:airshiplabs/file-token-limit",
+  "bin": {
+    "file-token-limit": "./bin/file-token-limit.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "action.yml",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "type": "module",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "scripts": {
+    "check": "oxfmt --check && oxlint --deny-warnings && tsc --noEmit && node --test",
+    "test": "node --test"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "fast-check": "5.0.1",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "bun@1.4.2"
+}

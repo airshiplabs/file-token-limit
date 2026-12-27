@@ -1,0 +1,23 @@
+name: gitleaks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 9 * * 1" # Mondays 09:23 UTC: full-history scan
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    uses: airshiplabs/.github/.github/workflows/reusable-gitleaks.yml@e75f17885f0e82105c26b0ca27df785be08dc2ff
+    permissions:
+      contents: read
+      actions: read # Identify the run for SARIF
+      security-events: write # Upload SARIF when enabled
