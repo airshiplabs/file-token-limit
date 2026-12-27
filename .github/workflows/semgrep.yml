@@ -1,0 +1,25 @@
+name: semgrep
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 9 * * 1" # Mondays 09:41 UTC: full scan
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: semgrep-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    uses: airshiplabs/.github/.github/workflows/reusable-semgrep.yml@e75f17885f0e82105c26b0ca27df785be08dc2ff
+    permissions:
+      contents: read
+      actions: read # Identify the run for SARIF
+      security-events: write # Upload SARIF when enabled
+    with:
+      configs: p/default p/typescript p/javascript p/secrets p/github-actions

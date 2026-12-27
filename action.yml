@@ -1,0 +1,23 @@
+name: File token limit
+description: Check changed Git blobs against a per-file byte budget
+inputs:
+  token-limit:
+    description: Maximum estimated tokens per file, at four bytes per token
+    default: "5000"
+  ignore-file:
+    description: Repository-relative ignore file in the checked tree
+    default: ""
+  working-directory:
+    description: Git repository inside the workspace
+    default: "."
+  mode:
+    description: Select auto, pr, push or all
+    default: "auto"
+outputs:
+  violations:
+    description: Number of oversized files
+  passed:
+    description: Whether the check passed
+runs:
+  using: "node24"
+  main: "src/action.mjs"

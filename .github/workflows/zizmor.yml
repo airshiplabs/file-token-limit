@@ -1,0 +1,16 @@
+name: zizmor
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  zizmor:
+    uses: airshiplabs/.github/.github/workflows/reusable-zizmor.yml@e75f17885f0e82105c26b0ca27df785be08dc2ff
+    permissions:
+      contents: read
+      actions: read # Identify the run for SARIF
+      security-events: write # Upload SARIF when enabled
