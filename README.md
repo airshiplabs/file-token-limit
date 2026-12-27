@@ -41,10 +41,10 @@ The check reads Git objects from the selected snapshot. Unstaged edits to a file
 
 The first available default is `.file-token-limit.ignore`, then `scripts/file-token-limit.ignore`. An explicit file must exist as a regular blob in the checked snapshot. Ignore files are limited to 65,536 bytes. Blank lines and lines starting with `#` are skipped.
 
-Patterns without a slash match the basename. A trailing slash selects directories at any depth for a single name. Other slash-separated patterns start at the root.
+Patterns without a slash match the basename, except for `**`. A trailing slash selects directories at any depth for a single name. Other slash-separated patterns start at the root.
 
-- Use `*` and `?` within a name, or character classes such as `[0-9]` and `[!ab]`. Use a backslash to escape a wildcard.
-- Use a whole `**` path component to match across directories. Wildcards skip leading dots, so name hidden entries explicitly.
+- Use `*` and `?` within a name, or character classes such as `[0-9]` and `[!ab]`. Use a backslash to escape a wildcard or a class member, as in `[a\-z]` for `a`, `-` or `z`.
+- Use a whole `**` path component to match across directories. Bare `**` matches the full path and `**/` matches the full directory path. Wildcards and classes skip leading dots. Start a pattern component with `.` or `\.` to match a hidden entry.
 - Brace expansion, extended globs and negated exceptions are unsupported.
 
 ```text

@@ -35,12 +35,54 @@ test("recursive directories, ranges, dotfiles and escaped literals", () => {
     assert.ok(path && pattern && !matchesPattern(path, pattern), path);
 });
 
+test("only an explicit leading dot selects a hidden component", () => {
+  assert.equal(matchesPattern(".env", "[!a]env"), false);
+  assert.equal(matchesPattern("a/.env", "a/[!a]env"), false);
+  assert.equal(matchesPattern(".env", "[.-0]env"), false);
+  assert.equal(matchesPattern(".env", "\\.env"), true);
+  assert.equal(matchesPattern("a/.env", "a/.e?v"), true);
+});
+
+test("bare recursive patterns skip hidden directories throughout the path", () => {
+  for (const glob of ["**", "**/"]) {
+    assert.equal(matchesPattern("a/.hidden/b.js", glob), false);
+    assert.equal(matchesPattern(".hidden/sub/file.txt", glob), false);
+    assert.equal(matchesPattern("a/b/file.txt", glob), true);
+  }
+  assert.equal(matchesPattern("file.txt", "**"), true);
+  assert.equal(matchesPattern("file.txt", "**/"), false);
+  assert.equal(matchesPattern("a/.hidden/b.js", "**/.hidden/**"), true);
+});
+
+test("empty and unclosed classes do not turn into wildcards", () => {
+  for (const glob of ["[!]", "[^]", "[]", "[a"]) {
+    assert.equal(matchesPattern("x", glob), false);
+    assert.equal(matchesPattern(glob, glob), true);
+  }
+  assert.equal(matchesPattern("xa]", "[!]a]"), false);
+});
+
+test("character classes accept leading brackets and escaped members", () => {
+  assert.equal(matchesPattern("]", "[]a]"), true);
+  assert.equal(matchesPattern("a", "[]a]"), true);
+  assert.equal(matchesPattern("]", "[!]a]"), false);
+  assert.equal(matchesPattern("x", "[!]a]"), true);
+  assert.equal(matchesPattern("m", "[a\\-z]"), false);
+  assert.equal(matchesPattern("-", "[a\\-z]"), true);
+  assert.equal(matchesPattern("]", "[\\]]"), true);
+  assert.equal(matchesPattern("\\", "[\\\\]"), true);
+  assert.equal(matchesPattern("b", "[\\a-\\c]"), true);
+});
+
 test("basic glob subset agrees with Node POSIX matching", async () => {
   const name = fc
-    .array(fc.constantFrom("a", "b", "0", "x"), { minLength: 1, maxLength: 8 })
+    .array(fc.constantFrom("a", "b", "0", "x", "."), { minLength: 1, maxLength: 8 })
     .map((x) => x.join(""));
   const glob = fc
-    .array(fc.constantFrom("a", "b", "?", "*", "[a-b]", "[!x]"), { minLength: 1, maxLength: 5 })
+    .array(fc.constantFrom("a", "b", ".", "?", "*", "[a-b]", "[!x]"), {
+      minLength: 1,
+      maxLength: 5,
+    })
     .map((x) => x.join(""));
   await fc.assert(
     fc.property(name, glob, (path, pattern) => {
