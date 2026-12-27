@@ -39,7 +39,13 @@ The check reads Git objects from the selected snapshot. Unstaged edits to a file
 - Git reports `linguist-generated` as set or true, or `diff` as unset (including `-diff` and `binary`).
 - It matches a pattern in the ignore file.
 
-The first available default is `.file-token-limit.ignore`, then `scripts/file-token-limit.ignore`. An explicit file must exist as a regular blob in the checked snapshot. Blank lines and lines starting with `#` are skipped. Patterns use Node's POSIX `matchesGlob` rules. Patterns without a slash match the basename. A trailing slash selects directories at any depth for a single name. Other slash-separated patterns start at the root. Negated exceptions are unsupported.
+The first available default is `.file-token-limit.ignore`, then `scripts/file-token-limit.ignore`. An explicit file must exist as a regular blob in the checked snapshot. Ignore files are limited to 65,536 bytes. Blank lines and lines starting with `#` are skipped.
+
+Patterns without a slash match the basename. A trailing slash selects directories at any depth for a single name. Other slash-separated patterns start at the root.
+
+- Use `*` and `?` within a name, or character classes such as `[0-9]` and `[!ab]`. Use a backslash to escape a wildcard.
+- Use a whole `**` path component to match across directories. Wildcards skip leading dots, so name hidden entries explicitly.
+- Brace expansion, extended globs and negated exceptions are unsupported.
 
 ```text
 # Examples
@@ -78,6 +84,8 @@ jobs:
 | `token-limit`       | `5000`  | Estimated tokens per file                                                                                                          |
 | `ignore-file`       | Empty   | Use the default lookup                                                                                                             |
 | `working-directory` | `.`     | Repository directory inside the workspace                                                                                          |
+
+The Action requires a non-bare checkout. The working directory, Git directory and shared Git directory must resolve inside the workspace. If `GITHUB_WORKSPACE` is empty or unset, the initial directory is the workspace. Relative event and output paths use that initial directory.
 
 The Action writes `violations` (decimal count) and `passed` (`true` or `false`). Violations emit file annotations and fail the step. Use `if: always()` in a later step to inspect the outputs after failure. A configuration or Git error fails the step without publishing a count.
 

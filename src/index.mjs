@@ -1,6 +1,7 @@
-import { matchesGlob } from "node:path/posix";
+import { matchesPattern } from "./pattern.mjs";
 import { git, requireSha } from "./git.mjs";
 
+export { matchesPattern };
 export { prBase, resolveRange } from "./git.mjs";
 export {
   escapeWorkflowCommandProperty,
@@ -16,18 +17,6 @@ export function parseIgnoreFile(content) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"));
-}
-
-/** @param {string} path @param {string} pattern */
-export function matchesPattern(path, pattern) {
-  const directory = pattern.endsWith("/");
-  const glob = directory ? pattern.slice(0, -1) : pattern;
-  const parts = path.split("/");
-  const name = parts.pop() ?? "";
-  if (!directory) return matchesGlob(glob.includes("/") ? path : name, glob);
-  return parts.some((dir, i) =>
-    matchesGlob(glob.includes("/") ? parts.slice(0, i + 1).join("/") : dir, glob),
-  );
 }
 
 /** @param {string} tree @param {string} [custom] */
@@ -48,7 +37,10 @@ function ignorePatterns(tree, custom) {
     const match = /^100(?:644|755) blob ([a-f0-9]+)\t/.exec(entry);
     if (!match || entry.slice(match[0].length) !== file + "\0")
       throw new Error("Expected a regular ignore file");
-    return parseIgnoreFile(decoder.decode(git(["cat-file", "blob", requireSha(match[1])])));
+    const id = requireSha(match[1]);
+    const bytes = blobSizes([id]).get(id);
+    if (bytes === undefined || bytes > 65536) throw new Error("Ignore file exceeds 65536 bytes");
+    return parseIgnoreFile(decoder.decode(git(["cat-file", "blob", id])));
   }
   if (custom) throw new Error("Missing ignore file");
   return [];

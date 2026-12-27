@@ -89,13 +89,14 @@ test("workflow values and properties escape each reserved character exactly once
   );
 });
 
-/** @param {import("node:test").TestContext} t */
-function workspace(t) {
+/** @param {import("node:test").TestContext} t @param {(dir:string)=>void} [setup] */
+function workspace(t, setup) {
   const dir = mkdtempSync(join(tmpdir(), "action-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, "repo");
   execFileSync("git", ["clone", "--quiet", "--no-checkout", "--local", process.cwd(), repo]);
   symlinkSync(tmpdir(), join(dir, "outside"), "dir");
+  setup?.(dir);
   const event = join(dir, "event.json");
   const output = join(dir, "output");
   /** @param {NodeJS.ProcessEnv} [inputs] @param {unknown} [payload] */
@@ -149,6 +150,7 @@ test("Action rejects invalid events, missing paths, files, traversal and symlink
   const invoke = workspace(t);
   for (const inputs of [
     { INPUT_MODE: "unknown" },
+    { GITHUB_WORKSPACE: "", "INPUT_WORKING-DIRECTORY": "outside" },
     { INPUT_MODE: "pr" },
     { INPUT_MODE: "push" },
     { "INPUT_IGNORE-FILE": "missing" },
@@ -161,5 +163,60 @@ test("Action rejects invalid events, missing paths, files, traversal and symlink
     assert.equal(result.status, 2, result.stdout);
     assert.match(result.stdout, /^::error::[^\r\n]*\n$/);
     assert.equal(result.outputs, "");
+  }
+});
+
+test("Action resolves relative event and output paths from the runner directory", (t) => {
+  const invoke = workspace(t);
+  const result = invoke(
+    { INPUT_MODE: "push", GITHUB_EVENT_PATH: "event.json", GITHUB_OUTPUT: "output" },
+    { before: head },
+  );
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(result.outputs, "violations=0\npassed=true\n");
+});
+
+test("Action rejects a bare repository even when it has a valid HEAD", (t) => {
+  const invoke = workspace(t, (dir) => {
+    execFileSync("git", [
+      "clone",
+      "--quiet",
+      "--bare",
+      "--local",
+      process.cwd(),
+      join(dir, "bare"),
+    ]);
+  });
+  const result = invoke({ "INPUT_WORKING-DIRECTORY": "bare" });
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stdout, /^::error::.*bare/);
+  assert.equal(result.outputs, "");
+});
+
+test("Action checks the resolved Git directory and common directory", (t) => {
+  const outside = mkdtempSync(join(tmpdir(), "git-dir-"));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const metadata = join(outside, "metadata");
+  const invoke = workspace(t, (dir) => {
+    execFileSync("git", [
+      "clone",
+      "--quiet",
+      "--no-checkout",
+      "--separate-git-dir",
+      metadata,
+      process.cwd(),
+      join(dir, "external"),
+    ]);
+    writeFileSync(join(dir, "repo", ".git", "commondir"), metadata + "\n");
+  });
+  for (const path of ["external", "repo"]) {
+    for (const result of [
+      invoke({ "INPUT_WORKING-DIRECTORY": path }),
+      invoke({ GITHUB_WORKSPACE: "", "INPUT_WORKING-DIRECTORY": path }),
+    ]) {
+      assert.equal(result.status, 2, result.stdout);
+      assert.match(result.stdout, /^::error::.*workspace/);
+      assert.equal(result.outputs, "");
+    }
   }
 });

@@ -282,3 +282,16 @@ test("Git paths survive option-like prefixes, Unicode, quotes and command delimi
   assert.equal(lines.length, names.length);
   for (const line of lines) assert.match(line, /^::error file=[^,:\r\n]+::File has 9 bytes/);
 });
+
+test("ignore file accepts 64 KiB and rejects a larger blob before decoding", (t) => {
+  const { snapshot, empty } = fixture(t);
+  const file = ".file-token-limit.ignore";
+  const content = Buffer.alloc(65536, 35);
+  const tree = snapshot({ [file]: content });
+  assert.deepEqual(check(empty, tree, 65536), []);
+  const large = snapshot({ [file]: Buffer.concat([content, Buffer.from([255])]) });
+  assert.throws(() => check(empty, large, 65536), /65536 bytes/);
+  const result = spawnSync(process.execPath, [cli, "--staged"], { encoding: "utf8" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /65536 bytes/);
+});
