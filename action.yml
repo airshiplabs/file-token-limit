@@ -1,5 +1,9 @@
 name: File token limit
+author: Airship Labs
 description: Check changed Git blobs against a per-file byte budget
+branding:
+  icon: file-text
+  color: blue
 inputs:
   token-limit:
     description: Maximum estimated tokens per file, at four bytes per token
