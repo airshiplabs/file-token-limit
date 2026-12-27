@@ -15,8 +15,11 @@ export function git(args, input, prefix) {
   )
     return result.stdout.subarray(0, prefix);
   if (result.error) throw result.error;
-  if (result.status !== 0)
-    throw new Error("Git " + args[0] + " failed. Check the repository and fetched history.");
+  if (result.status !== 0) {
+    const command =
+      args[0] === "-C" ? args[2] : args[0] === "--literal-pathspecs" ? args[1] : args[0];
+    throw new Error("Git " + command + " failed. Check the repository and fetched history.");
+  }
   return result.stdout;
 }
 
@@ -58,7 +61,7 @@ export function resolveRange(mode = "--staged", base, prHead) {
     case "--all":
       return [emptyTree(), "HEAD"];
     case "--pr": {
-      const parents = revision("show", "-s", "--format=%P", "HEAD").split(" ");
+      const parents = revision("rev-list", "--parents", "-n", "1", "HEAD").split(" ").slice(1);
       return [prBase(parents, requireSha(base), prHead), "HEAD"];
     }
     case "--push": {

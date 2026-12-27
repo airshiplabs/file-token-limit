@@ -127,6 +127,7 @@ test("Action reads PR and push events and appends typed outputs without a workin
   const pr = { pull_request: { base: { sha: head }, head: { sha: head } } };
   for (const result of [
     invoke(),
+    invoke({ GITHUB_WORKSPACE: "" }),
     invoke({ GITHUB_EVENT_NAME: "pull_request" }, pr),
     invoke({ INPUT_MODE: "push" }, { before: head }),
     invoke({ INPUT_MODE: "all" }),

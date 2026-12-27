@@ -1,6 +1,6 @@
 # Development
 
-Use the Node version in `.node-version`, Bun 1.4.2, Git with `check-attr --source`, actionlint 1.7.12 and zizmor 1.33.1. From the repository root run
+Use the Node version in `.node-version`, Bun 1.4.2, Git with `check-attr --source`, `ssh-keygen` for signed test fixtures, actionlint 1.7.12 and zizmor 1.33.1. From the repository root run
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

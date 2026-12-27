@@ -6,7 +6,7 @@ import { requireSha } from "./git.mjs";
 
 const env = process.env;
 function directory() {
-  const root = realpathSync(env.GITHUB_WORKSPACE ?? process.cwd());
+  const root = realpathSync(env.GITHUB_WORKSPACE || process.cwd());
   const path = realpathSync(resolve(root, env["INPUT_WORKING-DIRECTORY"] || "."));
   const rel = relative(root, path);
   if (env.GITHUB_WORKSPACE && (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)))

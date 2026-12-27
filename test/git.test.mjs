@@ -1,20 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as fc from "fast-check";
-import { check, prBase, resolveRange, formatErrors } from "../src/index.mjs";
+import {
+  check,
+  prBase,
+  resolveRange,
+  formatErrors,
+  parseIgnoreFile,
+  matchesPattern,
+} from "../src/index.mjs";
 
 const cli = fileURLToPath(new URL("../bin/file-token-limit.mjs", import.meta.url));
 
 /** @param {string[]} args */
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
 
 /** @param {import("node:test").TestContext} t @param {string} [hash] */
 function fixture(t, hash = "sha1") {
+  // Hooks can pass the caller's index and repository paths into the test process.
+  const localNames = git("rev-parse", "--local-env-vars").split("\n");
+  const previous = process.env;
+  process.env = { ...previous, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  t.after(() => {
+    process.env = previous;
+  });
+  for (const name of localNames) delete process.env[name];
   const root = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), "token-limit-"));
   process.chdir(dir);
@@ -42,6 +57,80 @@ test("the merge's first parent supersedes a stale event base only for the matchi
   assert.equal(prBase([current, topic], head), head);
   assert.deepEqual(resolveRange("--pr", head), [head, "HEAD"]);
   assert.deepEqual(resolveRange("--push", head), [head, "HEAD"]);
+});
+
+// Create signed objects only inside the disposable repository. Never use the developer's key.
+function fixtureSigner() {
+  const key = join(process.cwd(), ".git", "fixture-key");
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "fixture", "-f", key]);
+  const signers = key + ".allowed";
+  writeFileSync(signers, "fixture@example.invalid " + readFileSync(key + ".pub", "utf8"));
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.invalid");
+  git("config", "gpg.format", "ssh");
+  git("config", "user.signingkey", key);
+  git("config", "gpg.ssh.allowedSignersFile", signers);
+  git("config", "commit.gpgsign", "true");
+  assert.equal(git("config", "--get", "commit.gpgsign"), "true");
+  /** @param {string} tree @param {string[]} parents */
+  return (tree, ...parents) => {
+    const id = git(
+      "commit-tree",
+      "-S",
+      "-m",
+      "fixture",
+      tree,
+      ...parents.flatMap((p) => ["-p", p]),
+    );
+    git("verify-commit", id);
+    return id;
+  };
+}
+
+test("signed synthetic PR ignores target changes after the event base", (t) => {
+  const { snapshot, empty } = fixture(t);
+  const sign = fixtureSigner();
+  const stale = sign(empty);
+  const target = sign(snapshot({ "main-big.txt": "target" }), stale);
+  rmSync("main-big.txt");
+  const topic = sign(snapshot({ "pr-big.txt": "topic" }), stale);
+  const merge = sign(snapshot({ "main-big.txt": "target" }), target, topic);
+  git("update-ref", "--no-deref", "HEAD", merge);
+  git("config", "log.showSignature", "true");
+  const range = resolveRange("--pr", stale, topic);
+  assert.deepEqual(range, [target, "HEAD"]);
+  assert.deepEqual(check(...range, 4), [{ path: "pr-big.txt", bytes: 5, maximum: 4 }]);
+});
+
+test("committed index checks same-size edits, shrinking and mode changes independently of disk", (t) => {
+  const { snapshot } = fixture(t);
+  const sign = fixtureSigner();
+  const old = "a".repeat(6);
+  const initial = sign(snapshot({ shrink: old, equal: old, script: old }));
+  git("update-ref", "HEAD", initial);
+  snapshot({ shrink: old.slice(1), equal: "b".repeat(6) });
+  git("update-index", "--chmod=+x", "script");
+  assert.match(git("ls-files", "--stage", "--", "script"), /^100755 /);
+  writeFileSync("equal", "ok");
+  writeFileSync("shrink", "larger on disk");
+  const result = spawnSync(
+    process.execPath,
+    [cli, "--staged", "--token-limit", "1", "--format", "json"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [{ path: "equal", bytes: 6, maximum: 5 }]);
+});
+
+test("ignore helpers handle BOM, CRLF, comments and directory boundaries", () => {
+  assert.deepEqual(parseIgnoreFile("\uFEFF# first\r\n *.log \r\n # skip\r\n\r\na/b/\r\n"), [
+    "*.log",
+    "a/b/",
+  ]);
+  assert.equal(matchesPattern("a/b/c", "a/b/"), true);
+  assert.equal(matchesPattern("x/a/b/c", "a/b/"), false);
+  assert.equal(matchesPattern("x/dist/c", "dist/"), true);
+  assert.equal(matchesPattern("dist", "dist/"), false);
 });
 
 test("same-size rewrites, renames and new text fail, shrinking and exact limits pass", (t) => {
@@ -145,6 +234,7 @@ test("reject paths outside the tree, non-regular files and missing literal paths
   for (const limit of [0, -1, 1.5, Infinity])
     assert.throws(() => check(empty, tree, limit), /byte limit/);
   assert.throws(() => check("--help", tree, 40), /SHA/);
+  assert.throws(() => check(empty, "1".repeat(40), 40), /Git ls-tree failed/);
 });
 
 for (const hash of ["sha1", "sha256"]) {
